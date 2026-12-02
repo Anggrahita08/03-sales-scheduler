@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -11,14 +12,19 @@ import (
 )
 
 type Config struct {
-	AppEnv           string
-	ServiceVersion   string
-	DatabaseURL      string
-	Timezone         string
-	LogLevel         string
-	InstanceID       string
-	ShutdownTimeout  time.Duration
-	RetryBackoffBase time.Duration
+	AppEnv                  string
+	ServiceVersion          string
+	DatabaseURL             string
+	Timezone                string
+	LogLevel                string
+	InstanceID              string
+	ShutdownTimeout         time.Duration
+	RetryBackoffBase        time.Duration
+	ArchiveRetentionDays    int
+	ArchiveBatchSize        int
+	ReportFileRetentionDays int
+	JobRunsRetentionDays    int
+	CleanupDryRun           bool
 }
 
 func LoadConfig() (Config, error) {
@@ -50,6 +56,39 @@ func LoadConfig() (Config, error) {
 		return Config{}, err
 	}
 
+	cfg.ArchiveRetentionDays, err = getInt("ARCHIVE_RETENTION_DAYS")
+	if err != nil {
+		return Config{}, err
+	}
+
+	cfg.ArchiveBatchSize, err = getInt("ARCHIVE_BATCH_SIZE")
+	if err != nil {
+		return Config{}, err
+	}
+
+	cfg.ReportFileRetentionDays, err = getIntWithDefault(
+		"REPORT_FILE_RETENTION_DAYS",
+		"30",
+	)
+	if err != nil {
+		return Config{}, err
+	}
+
+	cfg.JobRunsRetentionDays, err = getIntWithDefault(
+		"JOB_RUNS_RETENTION_DAYS",
+		"60",
+	)
+	if err != nil {
+		return Config{}, err
+	}
+
+	cfg.CleanupDryRun, err = strconv.ParseBool(
+		getEnv("CLEANUP_DRY_RUN", "false"),
+	)
+	if err != nil {
+		return Config{}, fmt.Errorf("CLEANUP_DRY_RUN harus true atau false")
+	}
+
 	if err := cfg.Validate(); err != nil {
 		return Config{}, err
 	}
@@ -79,6 +118,32 @@ func getDuration(key, fallback string) (time.Duration, error) {
 	}
 
 	return duration, nil
+}
+
+func getInt(key string) (int, error) {
+	value := getEnv(key, "")
+
+	if value == "" {
+		return 0, fmt.Errorf("%s wajib diisi", key)
+	}
+
+	number, err := strconv.Atoi(value)
+	if err != nil {
+		return 0, fmt.Errorf("%s harus berupa angka bulat", key)
+	}
+
+	return number, nil
+}
+
+func getIntWithDefault(key, fallback string) (int, error) {
+	value := getEnv(key, fallback)
+
+	number, err := strconv.Atoi(value)
+	if err != nil {
+		return 0, fmt.Errorf("%s harus berupa angka bulat", key)
+	}
+
+	return number, nil
 }
 
 func (c Config) Validate() error {
@@ -119,6 +184,21 @@ func (c Config) Validate() error {
 
 	if _, err := time.LoadLocation(c.Timezone); err != nil {
 		return fmt.Errorf("timezone tidak valid")
+	}
+	if c.ArchiveRetentionDays <= 0 {
+		return fmt.Errorf("ARCHIVE_RETENTION_DAYS harus lebih dari 0")
+	}
+
+	if c.ArchiveBatchSize < 100 || c.ArchiveBatchSize > 10000 {
+		return fmt.Errorf("ARCHIVE_BATCH_SIZE harus antara 100 dan 10000")
+	}
+
+	if c.ReportFileRetentionDays <= 0 {
+		return fmt.Errorf("REPORT_FILE_RETENTION_DAYS harus lebih dari 0")
+	}
+
+	if c.JobRunsRetentionDays <= 0 {
+		return fmt.Errorf("JOB_RUNS_RETENTION_DAYS harus lebih dari 0")
 	}
 
 	validLogLevels := map[string]bool{

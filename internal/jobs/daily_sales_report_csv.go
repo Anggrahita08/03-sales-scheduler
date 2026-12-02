@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"time"
 )
 
 func writeDailySalesCSV(
@@ -78,7 +79,7 @@ func writeDailySalesCSV(
 		}
 
 		record := []string{
-			summary.ReportDate,
+			formatReportDate(summary.ReportDate),
 			summary.StoreCode,
 			summary.StoreName,
 			strconv.FormatInt(summary.CompletedCount, 10),
@@ -102,7 +103,7 @@ func writeDailySalesCSV(
 	}
 
 	totalRecord := []string{
-		summaryReportDate(summaries),
+		formatReportDate(summaryReportDate(summaries)),
 		"TOTAL",
 		"",
 		strconv.FormatInt(totalCompletedCount, 10),
@@ -155,4 +156,13 @@ func summaryReportDate(summaries []salesSummary) string {
 	}
 
 	return summaries[0].ReportDate
+}
+
+func formatReportDate(value string) string {
+	parsed, err := time.Parse(time.RFC3339, value)
+	if err != nil {
+		return value
+	}
+
+	return parsed.Format("2006-01-02")
 }
