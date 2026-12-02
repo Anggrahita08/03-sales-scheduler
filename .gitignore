@@ -1,0 +1,17 @@
+# Environment
+.env
+.env.*
+
+# Allow example environment file
+!.env.example
+
+# Go binaries
+/scheduler
+*.exe
+*.out
+
+# Output files
+output/
+
+# macOS
+.DS_Store
